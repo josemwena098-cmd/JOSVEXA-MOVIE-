@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
@@ -41,7 +42,7 @@ data class Movie(
     val category: String = "", val releaseYear: Int = 0, val posterUrl: String = "",
     val bannerUrl: String = "", val driveUrl: String = "", val featured: Boolean = false,
     val trending: Boolean = false, val popular: Boolean = false, val createdAt: Long = 0,
-    val downloadEnabled: Boolean = false
+    val downloadEnabled: Boolean = false, val fresh: Boolean = false, val shorts: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,6 +74,16 @@ fun App(query: Query) {
     LaunchedEffect(Unit) { delay(1500); splash = false }
 
     if (splash) { Splash(); return }
+    var registered by remember { mutableStateOf(prefs.contains("phone")) }
+    if (!registered) {
+        Register { name, phone ->
+            FirebaseDatabase.getInstance().getReference("registrations").push()
+                .setValue(mapOf("name" to name, "phone" to phone, "createdAt" to ServerValue.TIMESTAMP))
+            prefs.edit().putString("name", name).putString("phone", phone).apply()
+            registered = true
+        }
+        return
+    }
     playing?.let { (id, uri) -> BackHandler { playing = null }; VideoScreen(id, uri); return }
 
     val open: (Movie) -> Unit = { selected = it.id }
@@ -86,9 +97,9 @@ fun App(query: Query) {
     Scaffold(bottomBar = {
         NavigationBar(containerColor = Color(0xFF101010)) {
             listOf("Home" to Icons.Default.Home, "Explore" to Icons.Default.Search,
-                "Downloads" to Icons.Default.KeyboardArrowDown, "My List" to Icons.Default.Favorite)
+                "Downloads" to Icons.Default.KeyboardArrowDown, "My List" to Icons.Default.Favorite, "Connection" to Icons.Default.PlayArrow)
                 .forEachIndexed { i, (name, icon) ->
-                    NavigationBarItem(tab == i, { tab = i; selected = null }, { Icon(icon, name) }, label = { Text(name) })
+                    NavigationBarItem(tab == i, { tab = i; selected = null }, { Icon(icon, name) }, label = { Text(name, fontSize = 10.sp, maxLines = 1) })
                 }
         }
     }) { pad ->
@@ -96,12 +107,21 @@ fun App(query: Query) {
         AnimatedContent(selected ?: "tab$tab", Modifier.padding(pad).fillMaxSize(), label = "screen",
             transitionSpec = { (fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 10 }) togetherWith fadeOut(tween(200)) }
         ) { screen ->
-            val all = movies
-            val movie = all?.find { it.id == screen }
+            val all = movies?.filter { !it.shorts }
+            val movie = movies?.find { it.id == screen }
             when {
                 screen == "tab2" -> DownloadsScreen { offline(it.id) }
                 all == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    if (error != null) Text("Imeshindikana: $error") else CircularProgressIndicator()
+                    if (error != null) Text("Imeshindikana: $error") else Shimmer()
+                }
+                screen == "tab4" -> LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(movies.orEmpty().filter { it.shorts }) { m ->
+                        Box(Modifier.aspectRatio(9f / 16f).clickable { play(m) }) {
+                            Poster(m.posterUrl, Modifier.fillMaxSize())
+                            Text(m.title, Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(8.dp), maxLines = 2)
+                        }
+                    }
                 }
                 movie != null -> LazyColumn {
                     item {
@@ -122,11 +142,12 @@ fun App(query: Query) {
                 screen == "tab0" -> LazyColumn {
                     item {
                         if (all.isEmpty()) Text("Bado hakuna movie.", Modifier.padding(16.dp))
-                        else Banner(all.sortedByDescending { it.featured }.take(5), saved, open, ::play, toggle)
+                        val fresh = all.filter { it.fresh }
+                        if (fresh.isNotEmpty()) Banner(fresh, saved, open, ::play, toggle)
+                        Section("Mpya", fresh, open)
                         Section("Trending", all.filter { it.trending }, open)
-                        if (all.size > 1) Section("Mpya", all.take(10), open)
                         Section("Popular", all.filter { it.popular }, open)
-                        all.groupBy { it.category }.filter { it.value.size > 1 }.forEach { (name, list) -> Section(name, list, open) }
+                        all.filter { !it.fresh }.groupBy { it.category }.forEach { (name, list) -> Section(name, list, open) }
                         Spacer(Modifier.height(24.dp))
                     }
                 }
@@ -166,32 +187,74 @@ fun Splash() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Banner(list: List<Movie>, saved: Set<String>, open: (Movie) -> Unit, play: (Movie) -> Unit, toggle: (String) -> Unit) {
-    var index by remember { mutableIntStateOf(0) }
-    LaunchedEffect(index, list.size) { if (list.size > 1) { delay(4500); index = (index + 1) % list.size } }
-    val zoom by rememberInfiniteTransition(label = "zoom").animateFloat(1f, 1.08f,
-        infiniteRepeatable(tween(6000), RepeatMode.Reverse), label = "zoom")
-    val height = minOf(480, (LocalConfiguration.current.screenHeightDp * 0.65f).toInt()).coerceAtLeast(260).dp
-    Box(Modifier.fillMaxWidth().height(height).clipToBounds()) {
-        Crossfade(list[index % list.size], animationSpec = tween(900), label = "banner") { m ->
-            Box(Modifier.fillMaxSize().clickable { open(m) }) {
-                // Simu ikiwa wima poster inakaa vizuri, ikilala banner pana
-                val wide = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-                Poster(if (wide) m.bannerUrl.ifBlank { m.posterUrl } else m.posterUrl, Modifier.fillMaxSize().scale(zoom))
+    val pager = rememberPagerState { list.size }
+    val context = LocalContext.current
+    // Reduce Motion: usisogeze banner yenyewe
+    val motion = android.provider.Settings.Global.getFloat(context.contentResolver, "animator_duration_scale", 1f) > 0f
+    LaunchedEffect(pager.settledPage, list.size) {
+        if (motion && list.size > 1) { delay(4000); pager.animateScrollToPage((pager.settledPage + 1) % list.size, animationSpec = tween(700)) }
+    }
+    val height = (LocalConfiguration.current.screenHeightDp * 0.62f).toInt().coerceIn(260, 520).dp
+    Box(Modifier.fillMaxWidth().height(height)) {
+        HorizontalPager(pager) { page ->
+            val m = list[page.coerceAtMost(list.lastIndex)]
+            Box(Modifier.fillMaxSize().clipToBounds().clickable { open(m) }) {
+                Poster(m.bannerUrl.ifBlank { m.posterUrl }, Modifier.fillMaxSize().graphicsLayer {
+                    val offset = pager.currentPage - page + pager.currentPageOffsetFraction
+                    translationX = offset * size.width * 0.5f
+                    scaleX = 1.05f; scaleY = 1.05f
+                })
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                    0f to Color(0x99000000), 0.3f to Color.Transparent, 1f to Color(0xFF080808))))
-                Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(m.title, fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 2)
+                    0f to Color(0x99000000), 0.4f to Color.Transparent, 1f to Color(0xFF080808))))
+                Column(Modifier.align(Alignment.BottomStart).padding(16.dp, 0.dp, 16.dp, 28.dp)) {
+                    Text(m.title, fontSize = 28.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 2)
                     Text("${m.category}  •  ${m.releaseYear}", color = Color.LightGray)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button({ play(m) }, shape = RoundedCornerShape(6.dp)) { Icon(Icons.Default.PlayArrow, null); Text("Tazama") }
-                        FilledTonalButton({ toggle(m.id) }, shape = RoundedCornerShape(6.dp)) { Text(if (m.id in saved) "✓ My List" else "+ My List") }
+                        Button({ play(m) }, shape = RoundedCornerShape(24.dp)) { Icon(Icons.Default.PlayArrow, null); Text("Tazama") }
+                        FilledTonalButton({ toggle(m.id) }) { Text(if (m.id in saved) "✓ My List" else "+ My List") }
                     }
                 }
             }
         }
         Text("JOSVEXA MOVIES", Modifier.padding(16.dp), color = Color(0xFFE50914), fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Row(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(list.size) { i ->
+                Box(Modifier.size(if (i == pager.currentPage) 18.dp else 6.dp, 6.dp).clip(CircleShape)
+                    .background(if (i == pager.currentPage) Color(0xFFE50914) else Color.Gray))
+            }
+        }
+    }
+}
+
+@Composable
+fun Shimmer() {
+    val alpha by rememberInfiniteTransition(label = "s").animateFloat(0.3f, 0.8f,
+        infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "a")
+    Column(Modifier.fillMaxSize().padding(16.dp).alpha(alpha), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.fillMaxWidth().height(320.dp).background(Color(0xFF222222)))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            repeat(3) { Box(Modifier.size(105.dp, 160.dp).background(Color(0xFF222222))) }
+        }
+    }
+}
+
+@Composable
+fun Register(done: (String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    val valid = name.trim().length in 2..60 && phone.matches(Regex("\\+?[0-9]{9,15}"))
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3A0508), Color(0xFF080808))))
+        .padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        Image(androidx.compose.ui.res.painterResource(R.drawable.logo), null, Modifier.size(110.dp))
+        Text("Karibu JOSVEXA MOVIES", Modifier.padding(16.dp), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Jina lako") }, singleLine = true)
+        OutlinedTextField(phone, { phone = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Namba ya simu") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
+        Text("Jina na namba vitatumwa kwa JOSVEXA kwa ajili ya usajili.", Modifier.padding(12.dp), color = Color.Gray, fontSize = 12.sp)
+        Button({ done(name.trim(), phone) }, Modifier.fillMaxWidth(), enabled = valid) { Text("Ingia") }
     }
 }
 

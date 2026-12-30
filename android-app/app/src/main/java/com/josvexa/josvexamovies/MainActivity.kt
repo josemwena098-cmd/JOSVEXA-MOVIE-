@@ -20,7 +20,8 @@ class MainActivity : ComponentActivity() {
         val query = FirebaseDatabase.getInstance().getReference("movies").orderByChild("published").equalTo(true)
         setContent {
             MaterialTheme(darkColorScheme(primary = Color(0xFFE50914), onPrimary = Color.White,
-                background = Color(0xFF080808), surface = Color(0xFF080808))) { App(query) }
+                background = Color(0xFF080808), surface = Color(0xFF080808),
+                secondaryContainer = Color(0xFF5A0D12), onSecondaryContainer = Color.White)) { App(query) }
         }
     }
 }
