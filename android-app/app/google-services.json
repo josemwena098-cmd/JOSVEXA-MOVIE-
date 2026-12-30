@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "39054488898",
+    "firebase_url": "https://josvexa-default-rtdb.firebaseio.com",
+    "project_id": "josvexa",
+    "storage_bucket": "josvexa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:39054488898:android:93d04c065f3593b8fb04db",
+        "android_client_info": {
+          "package_name": "com.josvexa.josvexamovies"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "39054488898-d6egm5uhh6hchdelk005bunbvrgirj70.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB7jNH3XiG4NPBd2jWhFn_VhpfxX3kbjnQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "39054488898-d6egm5uhh6hchdelk005bunbvrgirj70.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
