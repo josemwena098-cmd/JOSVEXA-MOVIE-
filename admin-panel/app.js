@@ -109,8 +109,19 @@ const unfeatureOthers = id => Object.fromEntries(
 const toggleFlag = (id, key) => run(() => update(ref(db, "movies"), {
   ...(key === "featured" && !movies[id].featured ? unfeatureOthers(id) : {}),
   [id + "/" + key]: !movies[id][key]
-}), "Imebadilishwa");
+}), "Imebadilishwa").then(ok => { if (ok && key === "published" && movies[id]?.published) notify(id); });
 $("catFilter").onchange = $("statusFilter").onchange = () => renderMovies();
+
+async function notify(id) {
+  try {
+    const r = await fetch("/api/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + await auth.currentUser.getIdToken() },
+      body: JSON.stringify({ id })
+    });
+    toast(r.ok ? await r.text() : "Notification imeshindikana: " + r.status);
+  } catch (e) { toast("Notification imeshindikana: " + e.message); }
+}
 
 function renderCats() {
   const chosen = $("catFilter").value;
@@ -214,6 +225,6 @@ $("movieForm").onsubmit = async e => {
   data.id = id;
   data.createdAt = editId ? movies[id].createdAt : serverTimestamp();
   $("saveBtn").disabled = true;
-  if (await run(() => update(ref(db, "movies"), { ...(data.featured ? unfeatureOthers(id) : {}), [id]: data }), "Movie imehifadhiwa")) resetForm();
+  if (await run(() => update(ref(db, "movies"), { ...(data.featured ? unfeatureOthers(id) : {}), [id]: data }), "Movie imehifadhiwa")) { resetForm(); if (data.published) notify(id); }
   $("saveBtn").disabled = false;
 };
