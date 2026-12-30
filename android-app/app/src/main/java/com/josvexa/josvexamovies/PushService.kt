@@ -14,7 +14,7 @@ class PushService : FirebaseMessagingService() {
             else @Suppress("DEPRECATION") Notification.Builder(this)
         getSystemService(NotificationManager::class.java).notify(
             System.currentTimeMillis().toInt(),
-            builder.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(n.title)
+            builder.setSmallIcon(R.drawable.ic_stat).setContentTitle(n.title)
                 .setContentText(n.body).setContentIntent(open).setAutoCancel(true).build()
         )
     }

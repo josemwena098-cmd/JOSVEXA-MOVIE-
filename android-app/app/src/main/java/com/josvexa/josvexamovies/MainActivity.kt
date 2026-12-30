@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
             .createNotificationChannel(NotificationChannel("movies", "Movie mpya", NotificationManager.IMPORTANCE_HIGH))
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
         FirebaseMessaging.getInstance().subscribeToTopic("movies")
+        runCatching { FirebaseDatabase.getInstance().setPersistenceEnabled(true) }
         val query = FirebaseDatabase.getInstance().getReference("movies").orderByChild("published").equalTo(true)
         setContent {
             MaterialTheme(darkColorScheme(primary = Color(0xFFE50914), onPrimary = Color.White,
