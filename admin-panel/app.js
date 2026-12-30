@@ -55,6 +55,11 @@ onAuthStateChanged(auth, async user => {
   const fail = e => toast("Imeshindikana kusoma data: " + e.message);
   let seeded = false;
   stops = [
+    onValue(ref(db, "registrations"), s => {
+      const list = Object.values(s.val() || {});
+      $("regCount").textContent = list.length;
+      $("regs").replaceChildren(...list.reverse().slice(0, 100).map(r => el("p", `${r.name}: ${r.phone}`)));
+    }, fail),
     onValue(ref(db, "movies"), s => { movies = s.val() || {}; renderMovies(); }, fail),
     onValue(ref(db, "categories"), s => {
       cats = s.val() || {};
@@ -68,7 +73,7 @@ onAuthStateChanged(auth, async user => {
   ];
 });
 
-const FLAGS = ["featured", "trending", "popular", "published", "downloadEnabled"];
+const FLAGS = ["fresh", "shorts", "trending", "popular", "published", "downloadEnabled"];
 
 function showImages() {
   for (const [input, img] of [["posterUrl", "posterPreview"], ["bannerUrl", "bannerPreview"]]) {
@@ -170,7 +175,13 @@ function card(id, m) {
   const toggle = key => toggleFlag(id, key);
   actions.append(
     el("button", "Edit", () => edit(id)),
-    el("button", m.featured ? "Ondoa Featured" : "Weka Featured", () => toggle("featured")),
+    el("button", m.fresh ? "Off Mpya" : "Weka Mpya", () => {
+      if (!m.fresh) return toggle("fresh");
+      edit(id);
+      $("fresh").checked = false;
+      $("category").focus();
+      toast("Chagua category, kisha bonyeza Hifadhi movie");
+    }),
     el("button", m.trending ? "Ondoa Trending" : "Weka Trending", () => toggle("trending")),
     el("button", m.popular ? "Ondoa Popular" : "Weka Popular", () => toggle("popular")),
     el("button", m.published ? "Unpublish" : "Publish", () => toggle("published")),
@@ -217,6 +228,9 @@ $("movieForm").onsubmit = async e => {
   data.releaseYear = Number(data.releaseYear);
   FLAGS.forEach(f => data[f] = $(f).checked);
   if (!data.title) return toast("Andika jina la movie");
+  const driveId = data.driveUrl.match(/(?:\/file\/d\/|[?&]id=)([\w-]+)/);
+  if (!data.posterUrl && driveId) data.posterUrl = `https://drive.google.com/thumbnail?id=${driveId[1]}&sz=w600`;
+  if (!data.posterUrl) return toast("Weka Poster URL");
   if (![data.posterUrl, data.driveUrl, data.bannerUrl].every(u => !u || u.startsWith("https://")))
     return toast("Link zote zianze na https://");
   if (data.driveUrl.includes("drive.google.com") && !/\/file\/d\/[\w-]+|[?&]id=[\w-]+/.test(data.driveUrl))
