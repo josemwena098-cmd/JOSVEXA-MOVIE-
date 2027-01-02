@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -42,7 +43,7 @@ data class Movie(
     val category: String = "", val releaseYear: Int = 0, val posterUrl: String = "",
     val bannerUrl: String = "", val driveUrl: String = "", val featured: Boolean = false,
     val trending: Boolean = false, val popular: Boolean = false, val createdAt: Long = 0,
-    val downloadEnabled: Boolean = false, val fresh: Boolean = false, val shorts: Boolean = false
+    val downloadEnabled: Boolean = false, val fresh: Boolean = false, val shorts: Boolean = false, val parts: List<String> = emptyList()
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,13 +130,24 @@ fun App(query: Query) {
                         Column(Modifier.padding(16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(movie.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                             Text("${movie.releaseYear}  •  ${movie.category}", color = Color.Gray)
-                            Button({ play(movie) }, Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text("Tazama sasa") }
+                            Button({ play(movie) }, Modifier.fillMaxWidth()) { Icon(Icons.Default.PlayArrow, null); Text(if (movie.parts.isEmpty()) "Tazama sasa" else "Tazama Kipande 1") }
                             if (movie.downloadEnabled) DownloadButton(movie) { offline(movie.id) }
                             OutlinedButton({ toggle(movie.id) }, Modifier.fillMaxWidth()) {
                                 Text(if (movie.id in saved) "✓ Ipo My List" else "+ My List")
                             }
                             Text(movie.description)
                         }
+                    }
+                    itemsIndexed(movie.parts) { i, link ->
+                        val n = i + 2
+                        val part = movie.copy(id = "${movie.id}_$n", title = "${movie.title} - Kipande $n", driveUrl = link)
+                        Column(Modifier.padding(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Kipande $n", fontWeight = FontWeight.Bold)
+                            Button({ play(part) }, Modifier.fillMaxWidth()) { Text("Tazama Kipande $n") }
+                            if (movie.downloadEnabled) key(part.id) { DownloadButton(part) { offline(part.id) } }
+                        }
+                    }
+                    item {
                         Section("Zinazofanana", all.filter { it.category == movie.category && it.id != movie.id }, open)
                     }
                 }
